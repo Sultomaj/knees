@@ -1,11 +1,15 @@
+
 import torch
 import numpy as np
 import matplotlib.pyplot as plt
 from torchvision import transforms
 import json
 import os
-from sklearn.metrics import confusion_matrix, ConfusionMatrixDisplay
+from sklearn.metrics import confusion_matrix, ConfusionMatrixDisplay, f1_score, classification_report
+import torch
 
+class_names = ['Normal', 'Osteopenia', 'Osteoporosis']
+print(f"Class Names: {class_names}")
 def validate(model, dataloader, criterion, device):
     """Standard validation loop."""
     model.eval()
@@ -28,27 +32,49 @@ def validate(model, dataloader, criterion, device):
     accuracy = 100 * correct / total
     return avg_loss, accuracy
 
-def test_model(model, test_loader, device):
-    """Evaluates the model on the test dataset."""
+def test_model(model, test_loader, device, class_names=None):
+    """Evaluates the model on the test dataset and prints final SOP metrics."""
     model.eval()
-    correct = 0
-    total = 0
+    all_preds = []
+    all_labels = []
 
     with torch.no_grad():
         for images, labels in test_loader:
             images, labels = images.to(device), labels.to(device)
             outputs = model(images)
             _, predicted = torch.max(outputs, 1)
-            total += labels.size(0)
-            correct += (predicted == labels).sum().item()
+            
+            all_preds.extend(predicted.cpu().numpy())
+            all_labels.extend(labels.cpu().numpy())
 
-    accuracy = 100 * correct / total
-    return accuracy
+    # Calculate final metrics
+    accuracy = 100 * np.mean(np.array(all_preds) == np.array(all_labels))
+    macro_f1 = f1_score(all_labels, all_preds, average='macro')
+
+    print("\n" + "="*40)
+    print("🎯 FINAL STANDARD TEST METRICS 🎯")
+    print("="*40)
+    print(f"Final Accuracy : {accuracy:.2f}%")
+    print(f"Macro F1 Score : {macro_f1:.4f}")
+    print("-" * 40)
+    if class_names:
+        print("Classification Report:")
+        print(classification_report(all_labels, all_preds, target_names=class_names))
+    print("="*40 + "\n")
+
+    return accuracy, macro_f1
 
 def show_predictions(model, dataloader, device, class_names, num_images=10, save_path=None):
     """Displays and saves a grid of images with their predicted and true labels."""
+    from torch.utils.data import DataLoader
+    
     model.eval()
-    images, labels = next(iter(dataloader))
+    
+    # FIX: Create a temporary dataloader that actively shuffles the data 
+    # so we get a random, diverse mix of classes for the visualization!
+    temp_loader = DataLoader(dataloader.dataset, batch_size=num_images, shuffle=True)
+    
+    images, labels = next(iter(temp_loader))
     images, labels = images.to(device), labels.to(device)
 
     with torch.no_grad():
@@ -119,7 +145,6 @@ def plot_metrics(train_losses, val_losses, train_accuracies, val_accuracies, num
     plt.show()
     plt.close()
 
-    
 def plot_confusion_matrix(model, dataloader, device, class_names, save_path=None):
     """Generates and saves a confusion matrix to visualize class confusion."""
     model.eval()
@@ -186,8 +211,9 @@ def save_metrics_to_file(metrics_dict, save_path):
         json.dump(metrics_dict, f, indent=4)
     print(f"Numerical metrics saved to {save_path}")
 
-def validate_with_tta(model, dataloader, criterion, device, n_tta=5):
-    """Performs validation using Test Time Augmentation (TTA)."""
+def validate_with_tta(model, dataloader, criterion, device, n_tta=5, class_names=class_names):
+    """Performs validation using TTA and prints final SOP metrics."""
+    # Notice: Explicitly avoiding spatial distortion (No flips!)
     tta_transforms = transforms.Compose([
         transforms.RandomRotation(15),
         transforms.ColorJitter(brightness=0.2),
@@ -197,8 +223,6 @@ def validate_with_tta(model, dataloader, criterion, device, n_tta=5):
     all_preds = []
     all_labels = []
     total_loss = 0
-    correct = 0
-    total = 0
 
     with torch.no_grad():
         for images, labels in dataloader:
@@ -215,12 +239,26 @@ def validate_with_tta(model, dataloader, criterion, device, n_tta=5):
             total_loss += loss.item()
 
             _, predicted = torch.max(avg_preds, 1)
-            correct += (predicted == labels).sum().item()
-            total += labels.size(0)
-
-            all_preds.append(predicted.cpu())
-            all_labels.append(labels.cpu())
+            
+            all_preds.extend(predicted.cpu().numpy())
+            all_labels.extend(labels.cpu().numpy())
 
     avg_loss = total_loss / len(dataloader)
-    accuracy = 100 * correct / total
-    return avg_loss, accuracy, torch.cat(all_preds), torch.cat(all_labels)
+    
+    # Calculate final metrics
+    accuracy = 100 * np.mean(np.array(all_preds) == np.array(all_labels))
+    macro_f1 = f1_score(all_labels, all_preds, average='macro')
+
+    print("\n" + "="*40)
+    print(" FINAL TTA VALIDATION METRICS ")
+    print("="*40)
+    print(f"TTA Passes     : {n_tta}")
+    print(f"Final Accuracy : {accuracy:.2f}%")
+    print(f"Macro F1 Score : {macro_f1:.4f}")
+    print("-" * 40)
+    if class_names:
+        print("Classification Report:")
+        print(classification_report(all_labels, all_preds, target_names=class_names))
+    print("="*40 + "\n")
+
+    return avg_loss, accuracy, macro_f1, all_preds, all_labels
