@@ -1,19 +1,20 @@
-# Knee Osteoarthritis Diagnostic Classifier (EfficientNet-V2)
+# Knee Radiograph Classification Using EfficientNetV2-S
 
 ## System Overview
-This repository contains the architecture and training pipeline for a medical diagnostic model designed to classify the severity of Knee Osteoarthritis from radiographic images. Built using PyTorch, the system leverages a fine-tuned `EfficientNet-V2-S` backbone to provide high-accuracy, resource-efficient inference suitable for clinical deployment.
+This project explores deep learning for classifying knee radiographs into three categories: Normal, Osteopenia and Osteoporosis. It uses an ImageNet-pretrained EfficientNetV2-S architecture, fine-tuned with PyTorch for medical image classification.
 
+The pipeline covers dataset preparation, transfer learning, class-imbalance handling, model checkpointing and evaluation on a held-out test set.
 ### 🔬 Clinical & Research Highlights
-While raw accuracy is a standard metric in machine learning, this pipeline was explicitly engineered with **clinical safety** and **physiological reality** in mind.
+The project focuses on evaluating medical image classification beyond overall accuracy, with particular attention to class imbalance and differences in recognition performance across diagnostic categories.
 
-* **Prioritizing Patient Safety (Minimizing False Negatives):** In medical diagnostics, the cost of a false negative far outweighs a false positive. Through iterative tuning, this model was optimized to aggressively catch severe Osteoporosis. We intentionally traded a fraction of overall accuracy to drastically reduce the critical risk of missing advanced joint deterioration.
-* **Physiologically Sound Augmentations:** The data pipeline strictly avoids destructive spatial transforms (such as heavy random rotations) that artificially distort the horizontal joint space. Instead, it relies on structure-preserving augmentations to ensure the network learns true clinical biomarkers rather than orientation artifacts.
-* **Transparent Evaluation & Next Steps:** The included confusion matrices were generated to evaluate ordinal progression errors. The data clearly isolates the model's remaining blind spots, providing a precise roadmap for future research iterations (such as implementing ordinal-weighted loss functions to heavily penalize multi-stage misclassifications).
+* **Class-Imbalance Awareness:** Applied inverse-frequency class weighting during training to account for differences in the number of samples across categories. Class-wise recall was examined alongside aggregate metrics to identify categories where the model had difficulty recognizing actual cases.
+* **Radiograph-Oriented Data Augmentation:** Used horizontal flipping, small translations and brightness adjustments during training. Validation and test images were processed without random augmentation to maintain consistent evaluation conditions.
+* **Transparent Evaluation & Future Research:**  Evaluated the model using test accuracy, macro F1-score, class-wise recall and a confusion matrix. The results highlight differences in recognition performance, particularly for Osteoporosis, motivating further investigation into class-specific optimization, ordinal classification approaches and model generalization.
 
 ## My Core Engineering Contributions
-* **Clinical Data Imbalance Mitigation:** Engineered a weighted loss function using inverse frequency class weighting (`sklearn.utils.class_weight`) to prevent the model from mirroring the inherent biases of the medical dataset.
-* **Test Time Augmentation (TTA) Pipeline:** Implemented a custom TTA pipeline during validation to ensure robust, stable predictions across varying radiological image qualities, a critical requirement for deploying models across different hospital hardware.
-* **Pipeline Optimization:** Utilized `StepLR` scheduling and optimized PyTorch `DataLoaders` for efficient batch processing. Separated training logic and metric evaluation into modular components for high reproducibility.
+* **Class Imbalance Mitigation:**  Implemented inverse-frequency class weighting using sklearn.utils.class_weight.compute_class_weight and weighted cross-entropy loss to account for class distribution differences in the training dataset.
+* **Model Training and Checkpointing** Fine-tuned an ImageNet-pretrained EfficientNetV2-S model using Adam optimization, weight decay and StepLR learning-rate scheduling. Implemented checkpoint selection based on validation accuracy, with validation loss used as a tie-breaker.
+* **Modular Evaluation Pipeline:** Separated training and evaluation functions into reusable components. Implemented metric reporting, classification reports, per-class recall calculations, confusion matrix generation and prediction visualizations. An additional Test-Time Augmentation (TTA) validation utility is implemented but was not used to produce the reported test results.
 
 ## Tech Stack
 * **Framework:** PyTorch, Torchvision
@@ -23,7 +24,26 @@ While raw accuracy is a standard metric in machine learning, this pipeline was e
 * **Data Pipeline:** Kagglehub, tqdm
 
 ## Model Evaluation & Performance
-The model was rigorously evaluated to ensure high recall across minority classes, specifically addressing the overlapping visual features between intermediate osteoarthritis severity levels. 
+The best model checkpoint was selected using validation performance and subsequently evaluated on a separate held-out test set.
+
+| Evaluation Metric | Result |
+|:---|---:|
+| Best Validation Accuracy | 78.06% |
+| Best Validation Loss | 0.5565 |
+| Test Accuracy | **80.19%** |
+| Macro F1-Score | **0.8002** |
+
+### Class-Wise Test Recall
+
+| Class | Recall |
+|:---|---:|
+| Normal | 81.67% |
+| Osteopenia | 88.89% |
+| Osteoporosis | 70.00% |
+
+The class-wise results show that recognition performance varies across categories, with Osteoporosis having the lowest recall. This illustrates why aggregate accuracy alone may not adequately describe the performance of a medical image classifier.
+
+**Limitations**: This is an experimental classification project and has not undergone clinical validation or external evaluation across independent hospital datasets. Further work could investigate patient-level data separation, external validation, uncertainty estimation and approaches to improve minority-class recognition.
 
 ## Loss Curve
 ![Learning Curves](results/learning_curves.png)
