@@ -1,0 +1,12 @@
+{
+    "best_epoch": 6,
+    "best_val_accuracy_percent": 78.06,
+    "best_val_loss": 0.5565,
+    "final_test_accuracy_percent": 80.19,
+    "macro_f1_score": 0.8002,
+    "per_class_test_accuracy_percent": {
+        "Normal": 81.67,
+        "Osteopenia": 88.89,
+        "Osteoporosis": 70.0
+    }
+}
